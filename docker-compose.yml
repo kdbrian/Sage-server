@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  # ── Redis with RediSearch module ─────────────────────────────────────────
+  redis:
+    image: redis/redis-stack:latest
+    container_name: pdf_redis
+    ports:
+      - "6379:6379"
+      - "8001:8001"   # RedisInsight UI
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+
+  # ── RabbitMQ ─────────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: pdf_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"  # Management UI  (guest/guest)
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      retries: 5
+
+  # ── FastAPI application ───────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: pdf_api
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    volumes:
+      - ./uploads:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+  rabbitmq_data:
